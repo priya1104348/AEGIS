@@ -1,0 +1,554 @@
+# COMPLETE SETUP & USAGE GUIDE
+# AI-Powered Penetration Testing Platform
+# =========================================
+# Read this top to bottom. Every command is copy-paste ready.
+
+# ─────────────────────────────────────────
+# SECTION 1: WHAT YOU NEED BEFORE STARTING
+# ─────────────────────────────────────────
+
+# Required:
+#   Python 3.9 or higher
+#   pip (comes with Python)
+#   Internet connection (for pip install)
+
+# Check your Python version first:
+python3 --version
+# Must show Python 3.9.x or higher
+
+
+# ─────────────────────────────────────────
+# SECTION 2: GET THE PROJECT FILES
+# ─────────────────────────────────────────
+
+# Download the zip from Claude chat, then unzip it:
+# The zip creates a folder called "project/"
+
+# On Windows:
+#   Right-click the zip → Extract All → choose a location
+
+# On Mac / Linux:
+unzip pentest_port_fixed.zip
+
+# Go into the project folder:
+cd project
+
+# You should now see these files when you list them:
+#   cli.py          ← main entry point (use this one)
+#   main.py         ← simpler entry point
+#   dashboard/      ← web dashboard
+#   scanner/        ← vulnerability plugins
+#   crawler/        ← web crawler
+#   forensic/       ← logging system
+#   reports/        ← HTML + PDF reports
+#   requirements.txt
+
+
+# ─────────────────────────────────────────
+# SECTION 3: INSTALL DEPENDENCIES
+# ─────────────────────────────────────────
+
+# Run this ONE command — it installs everything:
+pip install -r requirements.txt
+
+# If you get a "pip not found" error, try:
+pip3 install -r requirements.txt
+
+# If you get permission errors on Linux/Mac:
+pip install -r requirements.txt --user
+
+# Verify the install worked:
+python3 -c "import flask, requests, bs4, jinja2, weasyprint, yaml; print('All OK')"
+# Must print: All OK
+
+
+# ─────────────────────────────────────────
+# SECTION 4: UNDERSTAND WHAT THE TOOL DOES
+# ─────────────────────────────────────────
+
+# You point it at a website. It automatically:
+#
+#  Step 1 — CRAWL
+#    Visits every page, finds all links, forms, and input fields
+#
+#  Step 2 — SCAN (6 plugins run automatically)
+#    SQLi         — tries SQL injection on every form
+#    XSS          — tries cross-site scripting on every input
+#    CSRF         — checks if forms lack security tokens
+#    OpenRedirect — checks if URLs redirect to external sites
+#    DirTraversal — tries to read system files via path inputs
+#    SensitiveFiles — checks for exposed .env, .git, backups
+#
+#  Step 3 — EXPLOIT
+#    Re-confirms each finding and saves a Proof-of-Concept file
+#
+#  Step 4 — AI ANALYSIS
+#    Scores each vulnerability (CVSS scale 0-10)
+#    Generates an executive summary
+#
+#  Step 5 — ALERTS
+#    Prints loud warning for Critical findings
+#    Optionally sends email (needs SMTP config)
+#
+#  Step 6 — REPORTS
+#    Generates 3 HTML reports + 3 PDF reports
+#    Executive (for managers), Technical (for developers),
+#    Forensic (for auditors)
+#
+#  Step 7 — DASHBOARD
+#    Starts a web UI at http://localhost:5001
+#    Shows all results, lets you run new scans from browser
+
+
+# ─────────────────────────────────────────
+# SECTION 5: IMPORTANT — USE A SAFE TARGET
+# ─────────────────────────────────────────
+
+# NEVER scan a website you don't own or don't have
+# written permission to test. It is illegal.
+
+# For testing and learning, use these SAFE options:
+
+# OPTION A — DVWA (Damn Vulnerable Web App) via Docker:
+docker run -d -p 8080:80 vulnerables/web-dvwa
+# Then scan: http://localhost:8080
+
+# OPTION B — The built-in test server (no Docker needed):
+# Open a NEW terminal window and run:
+python3 test_server.py
+# Keep that window open. Then scan: http://localhost:5556
+
+# OPTION C — WebGoat via Docker:
+docker run -d -p 8888:8080 webgoat/goat-and-wolf
+# Then scan: http://localhost:8888
+
+# OPTION D — Your own local web app you are building
+
+
+# ─────────────────────────────────────────
+# SECTION 6: CREATE THE TEST SERVER
+# ─────────────────────────────────────────
+
+# This is a deliberately vulnerable local server for safe testing.
+# Save this as test_server.py in your project folder:
+
+cat > test_server.py << 'EOF'
+from flask import Flask, request
+app = Flask(__name__)
+
+@app.route("/")
+def index():
+    return """
+    <html><body>
+    <h1>Test Vulnerable App</h1>
+    <a href="/login">Login</a> | <a href="/search">Search</a>
+    </body></html>
+    """
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    msg = ""
+    if request.method == "POST":
+        username = request.form.get("username", "")
+        if "'" in username or '"' in username:
+            # Simulates a SQL error response (vulnerable app)
+            msg = "Warning: mysql_fetch_array() error in SQL syntax near '{}'. Query failed.".format(username)
+        else:
+            msg = "Login failed. Invalid credentials."
+    return f"""
+    <html><body>
+    <h2>Login</h2>
+    <form action="/login" method="POST">
+      <input name="username" type="text" placeholder="Username"><br><br>
+      <input name="password" type="password" placeholder="Password"><br><br>
+      <input type="submit" value="Login">
+    </form>
+    <p>{msg}</p>
+    </body></html>
+    """
+
+@app.route("/search")
+def search():
+    q = request.args.get("q", "")
+    # Reflects input unsanitized — vulnerable to XSS
+    return f"""
+    <html><body>
+    <h2>Search</h2>
+    <form action="/search" method="GET">
+      <input name="q" type="text" placeholder="Search...">
+      <input type="submit" value="Go">
+    </form>
+    <p>Results for: {q}</p>
+    </body></html>
+    """
+
+if __name__ == "__main__":
+    print("Test server running at http://localhost:5556")
+    app.run(port=5556, debug=False)
+EOF
+
+
+# ─────────────────────────────────────────
+# SECTION 7: RUN YOUR FIRST SCAN
+# ─────────────────────────────────────────
+
+# TERMINAL 1 — Start the test server:
+python3 test_server.py
+# Leave this running. You will see: "Running on http://127.0.0.1:5556"
+
+# TERMINAL 2 — Run the scanner:
+python3 cli.py http://localhost:5556
+
+# That's it. Watch the output. You will see:
+#
+#  [2] Web Crawler
+#      3 URLs   2 forms found
+#
+#  [3] Vulnerability Scanner
+#      [!!!] SQLi DETECTED at /login
+#      [!!!] XSS DETECTED at /search
+#      [!!!] CSRF RISK at /login
+#
+#  [4] Exploitation Engine
+#      16 confirmed with PoC
+#
+#  [7] AI Risk Analysis
+#      CRITICAL — Immediate action required
+#      Critical: 6   High: 9   Medium: 1
+#
+#  [8] Alert System
+#      CRITICAL SECURITY ALERT — 6 finding(s)
+#
+#  [9] Reports generated:
+#      reports/executive_report.html
+#      reports/executive_report.pdf
+#      reports/technical_report.html  ...
+
+
+# ─────────────────────────────────────────
+# SECTION 8: ALL CLI OPTIONS EXPLAINED
+# ─────────────────────────────────────────
+
+# See all options:
+python3 cli.py --help
+
+# ── Basic scan ──────────────────────────
+python3 cli.py http://localhost:5556
+
+# ── Scan + open dashboard afterward ────
+python3 cli.py http://localhost:5556 --dashboard
+# Then open browser: http://localhost:5001
+
+# ── Scan specific plugins only ──────────
+python3 cli.py http://localhost:5556 --plugins sqli xss
+python3 cli.py http://localhost:5556 --plugins sqli xss csrf open_redirect
+
+# Available plugin names:
+#   sqli            SQL Injection
+#   xss             Cross-Site Scripting
+#   csrf            CSRF Token Check
+#   open_redirect   Open Redirect
+#   dir_traversal   Directory Traversal
+#   sensitive_files Exposed Files (.env, .git, backups)
+
+# ── Scan more pages (default is 20) ────
+python3 cli.py http://localhost:5556 --max-pages 50
+
+# ── Stealth mode (slower, looks like real browser) ──
+python3 cli.py http://localhost:5556 --stealth
+python3 cli.py http://localhost:5556 --stealth --delay 2 5
+#                                                delay: min=2s max=5s between requests
+
+# ── Use a proxy (e.g. Burp Suite) ───────
+python3 cli.py http://localhost:5556 --proxy http://127.0.0.1:8080
+
+# ── Scan behind a login wall ─────────────
+python3 cli.py http://localhost:5556 --auth-user admin --auth-pass password
+python3 cli.py http://localhost:5556 --auth-bearer eyJhbGciOiJ...
+python3 cli.py http://localhost:5556 --auth-cookie session=abc123
+
+# ── Skip PDF generation (faster) ────────
+python3 cli.py http://localhost:5556 --no-pdf
+
+# ── Save to SQLite database ─────────────
+python3 cli.py http://localhost:5556 --db
+
+# ── Compare with previous scan ──────────
+python3 cli.py http://localhost:5556 --compare
+# Run twice: second run shows what's fixed vs what's new
+
+# ── Full example with multiple options ──
+python3 cli.py http://localhost:5556 \
+  --stealth \
+  --delay 1 3 \
+  --plugins sqli xss csrf \
+  --max-pages 30 \
+  --db \
+  --compare \
+  --dashboard
+
+
+# ─────────────────────────────────────────
+# SECTION 9: OPEN THE DASHBOARD
+# ─────────────────────────────────────────
+
+# METHOD A — Auto-launch after scan:
+python3 cli.py http://localhost:5556 --dashboard
+# Opens at: http://localhost:5001
+
+# METHOD B — Start dashboard standalone (no scan):
+python3 dashboard/app.py
+# Opens at: http://localhost:5001
+
+# Dashboard pages:
+#   http://localhost:5001            ← Overview: stats + alerts
+#   http://localhost:5001/scan       ← Run a new scan from browser
+#   http://localhost:5001/report     ← Download HTML + PDF reports
+#   http://localhost:5001/forensics  ← Full attack timeline
+#   http://localhost:5001/api/stats  ← Raw JSON data
+
+
+# ─────────────────────────────────────────
+# SECTION 10: FIND YOUR REPORTS
+# ─────────────────────────────────────────
+
+# After every scan, 6 report files are created in reports/
+
+# HTML reports (open in browser):
+#   reports/executive_report.html    ← for management
+#   reports/technical_report.html    ← for developers
+#   reports/forensic_report.html     ← for auditors
+
+# PDF reports (download and share):
+#   reports/executive_report.pdf
+#   reports/technical_report.pdf
+#   reports/forensic_report.pdf
+
+# Proof of Concept files (one per confirmed vulnerability):
+#   reports/pocs/PoC_SQLi_...txt
+#   reports/pocs/PoC_XSS_...txt
+#   reports/pocs/PoC_CSRF_...txt
+
+# Open any HTML report directly:
+# Mac:    open reports/executive_report.html
+# Linux:  xdg-open reports/executive_report.html
+# Windows: start reports\executive_report.html
+
+
+# ─────────────────────────────────────────
+# SECTION 11: SCHEDULED SCANNING (WATCH MODE)
+# ─────────────────────────────────────────
+
+# Re-scan every 60 minutes automatically:
+python3 scheduler.py http://localhost:5556 --interval 60
+
+# Scan every 5 minutes (good for monitoring during dev):
+python3 scheduler.py http://localhost:5556 --watch
+
+# Run exactly 3 scans then stop:
+python3 scheduler.py http://localhost:5556 --count 3
+
+# Test the scheduler (2 scans immediately, no waiting):
+python3 scheduler.py http://localhost:5556 --dry-run
+
+# Smart feature: scheduler only alerts on NEW findings.
+# If a vulnerability was already found in the previous scan,
+# it will NOT alert again — only truly new issues trigger alerts.
+
+
+# ─────────────────────────────────────────
+# SECTION 12: RUN THE TEST SUITE
+# ─────────────────────────────────────────
+
+# Run all 69 tests:
+python3 -m pytest tests/test_platform.py -v
+
+# Run tests for a specific module:
+python3 -m pytest tests/test_platform.py -v -k "crawler"
+python3 -m pytest tests/test_platform.py -v -k "database"
+python3 -m pytest tests/test_platform.py -v -k "sqli"
+
+# Expected output:
+#   69 passed, 0 failed
+
+
+# ─────────────────────────────────────────
+# SECTION 13: CONFIGURE THE TOOL
+# ─────────────────────────────────────────
+
+# All settings live in config.yaml (auto-created on first run)
+# Edit it with any text editor:
+
+# Key settings to know:
+
+# scanner:
+#   max_pages: 20          ← how many pages to crawl
+#   plugins: all           ← which plugins to run
+
+# stealth:
+#   enabled: false         ← set true for slow/stealthy mode
+#   min_delay: 0.1         ← seconds between requests
+#   max_delay: 0.5
+
+# smtp:                    ← for email alerts
+#   host: smtp.gmail.com
+#   port: 587
+#   user: your@gmail.com
+#   password: app_password ← use Gmail App Password, not real password
+#   to: security@company.com
+
+# alerts:
+#   send_email: false      ← set true to enable email sending
+
+# reports:
+#   export_pdf: true       ← set false to skip PDF (faster)
+
+# You can also override any setting with an environment variable:
+# Format: PENTEST_<SECTION>_<KEY>=value
+export PENTEST_SCANNER_MAX_PAGES=50
+export PENTEST_STEALTH_ENABLED=true
+export PENTEST_REPORTS_EXPORT_PDF=false
+
+
+# ─────────────────────────────────────────
+# SECTION 14: ADD YOUR OWN SCANNER PLUGIN
+# ─────────────────────────────────────────
+
+# Create a new file in scanner/plugins/
+# Example: scanner/plugins/my_plugin.py
+
+cat > scanner/plugins/my_plugin.py << 'EOF'
+PLUGIN_NAME = "MyCheck"
+PLUGIN_DESCRIPTION = "My custom vulnerability check"
+
+def run_test(target: str, crawl_data: dict) -> list:
+    results = []
+    for form in crawl_data.get("forms", []):
+        for inp in form.get("inputs", []):
+            # Your detection logic here
+            response_text = "..."   # make a request
+            found = "error" in response_text.lower()
+            results.append({
+                "type":        PLUGIN_NAME,
+                "endpoint":    form["action"],
+                "method":      form["method"],
+                "payload":     "your_payload_here",
+                "field":       [inp["name"]],
+                "success":     found,
+                "evidence":    "Found error in response" if found else "No issue",
+                "status_code": 200,
+            })
+    return results
+EOF
+
+# That's it — it auto-loads next scan. No other changes needed.
+
+
+# ─────────────────────────────────────────
+# SECTION 15: COMMON PROBLEMS + FIXES
+# ─────────────────────────────────────────
+
+# PROBLEM: "ModuleNotFoundError: No module named 'flask'"
+# FIX: You didn't install dependencies yet
+pip install -r requirements.txt
+
+# PROBLEM: "Address already in use" when starting dashboard
+# FIX: Something is already using port 5001
+# Find and kill it:
+lsof -i :5001       # Mac/Linux
+netstat -ano | findstr :5001   # Windows
+# Or just use a different port:
+python3 -c "from dashboard.app import app; app.run(port=5002)"
+
+# PROBLEM: Dashboard shows old data after running a new scan
+# FIX: This was a bug — it's fixed in the latest version.
+# Make sure you downloaded "pentest_port_fixed.zip"
+# The fix: logs are cleared before every scan, reports regenerated after.
+
+# PROBLEM: PDF reports not generating
+# FIX: WeasyPrint needs system libraries
+# Ubuntu/Debian:
+sudo apt-get install libpango-1.0-0 libpangoft2-1.0-0
+# Mac:
+brew install pango
+# Or skip PDFs entirely:
+python3 cli.py http://target.com --no-pdf
+
+# PROBLEM: Scan hangs / very slow
+# FIX: The target may be slow, or sensitive_files plugin probes 41 paths
+# Run fewer plugins:
+python3 cli.py http://target.com --plugins sqli xss csrf
+# Or reduce max pages:
+python3 cli.py http://target.com --max-pages 5
+
+# PROBLEM: "Connection refused" error
+# FIX: Make sure your target server is actually running
+# For the test server: python3 test_server.py must be running in another terminal
+
+# PROBLEM: Email alerts not working
+# FIX: You need a Gmail App Password (not your real password)
+# 1. Go to Google Account → Security → 2-Step Verification → App passwords
+# 2. Create an app password
+# 3. Put it in config.yaml under smtp.password
+# 4. Set alerts.send_email: true
+
+
+# ─────────────────────────────────────────
+# SECTION 16: COMPLETE WORKFLOW EXAMPLE
+# ─────────────────────────────────────────
+
+# Here is the exact sequence to go from zero to full report:
+
+# Step 1 — Open Terminal 1, start test server:
+python3 test_server.py
+
+# Step 2 — Open Terminal 2, run a scan:
+python3 cli.py http://localhost:5556
+
+# Step 3 — Watch the output scroll by (takes ~30 seconds)
+#           You will see vulnerabilities found in real time
+
+# Step 4 — When done, open your reports:
+open reports/executive_report.html       # Mac
+xdg-open reports/executive_report.html  # Linux
+# Windows: double-click the file in Explorer
+
+# Step 5 — (Optional) Open the dashboard:
+python3 dashboard/app.py
+# Go to http://localhost:5001 in your browser
+
+# Step 6 — From the dashboard, run another scan:
+#   Click "New Scan" → enter http://localhost:5556 → Start Scan
+#   Wait for it to finish
+#   Click "Reports" → Download PDFs
+
+# Step 7 — Run again after "fixing" something to see improvement:
+python3 cli.py http://localhost:5556 --compare
+#   Shows: Fixed: 2   New: 0   Improvement: +25%
+
+
+# ─────────────────────────────────────────
+# QUICK REFERENCE CARD
+# ─────────────────────────────────────────
+
+# INSTALL:
+#   pip install -r requirements.txt
+
+# FIRST SCAN:
+#   python3 test_server.py          ← terminal 1
+#   python3 cli.py http://localhost:5556   ← terminal 2
+
+# DASHBOARD:
+#   python3 dashboard/app.py
+#   → open http://localhost:5001
+
+# REPORTS:
+#   reports/executive_report.pdf    ← for manager
+#   reports/technical_report.pdf    ← for developer
+#   reports/forensic_report.pdf     ← for auditor
+
+# WATCH MODE:
+#   python3 scheduler.py http://localhost:5556 --watch
+
+# TESTS:
+#   python3 -m pytest tests/test_platform.py -v

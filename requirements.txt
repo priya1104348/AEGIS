@@ -1,0 +1,41 @@
+# ─────────────────────────────────────────────────────────────
+# AI-Powered Automated Penetration Testing Platform
+# requirements.txt
+# Install with: pip install -r requirements.txt
+# ─────────────────────────────────────────────────────────────
+
+# ── Web requests & HTML parsing ──────────────────────────────
+requests>=2.31.0         # HTTP client — used by crawler, scanner, plugins
+beautifulsoup4>=4.12.0   # HTML parsing — crawler form/link extraction
+urllib3>=2.0.0           # Underpins requests (SSL suppression)
+
+# ── Web framework (dashboard) ────────────────────────────────
+flask>=3.0.0             # REST API + dashboard UI
+
+# ── Templating (reports) ─────────────────────────────────────
+jinja2>=3.1.0            # HTML report rendering
+
+# ── PDF generation ───────────────────────────────────────────
+weasyprint>=60.0         # HTML → PDF conversion (pure Python, no wkhtmltopdf)
+
+# ── Config file parsing ──────────────────────────────────────
+pyyaml>=6.0.0            # config.yaml loading
+
+# ── Testing ──────────────────────────────────────────────────
+pytest>=8.0.0            # Unit test runner
+pytest-cov>=4.0.0        # Coverage reporting (optional)
+
+# ── Optional: dynamic page crawling ─────────────────────────
+# selenium>=4.18.0       # Uncomment to enable JS-rendered page crawling
+# webdriver-manager>=4.0 # Auto-downloads ChromeDriver for Selenium
+
+# ── Optional: database extras ────────────────────────────────
+# sqlalchemy>=2.0.0      # ORM alternative to raw sqlite3 (not currently used)
+
+# ── Standard library (no install needed) ─────────────────────
+# sqlite3   — built into Python 3
+# smtplib   — built into Python 3
+# argparse  — built into Python 3
+# threading — built into Python 3
+# json      — built into Python 3
+# re        — built into Python 3

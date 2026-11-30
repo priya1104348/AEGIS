@@ -1,0 +1,45 @@
+alerts:
+  on_critical: true
+  on_high: false
+  send_email: false
+auth:
+  login_url: /login
+  method: null
+  password: null
+  token: null
+  username: null
+dashboard:
+  debug: false
+  host: 127.0.0.1
+  port: 5001
+database:
+  backend: json
+  json_path: database/logs.json
+  sqlite_path: database/pentest.db
+reports:
+  export_pdf: true
+  output_dir: reports
+scanner:
+  max_pages: 20
+  max_payloads: 6
+  plugins: all
+  timeout: 10
+  verify_ssl: false
+schedule:
+  enabled: false
+  interval_min: 60
+  watch_mode: false
+smtp:
+  from: pentest@company.com
+  host: smtp.gmail.com
+  password: null
+  port: 587
+  to: security@company.com
+  user: null
+stealth:
+  enabled: false
+  max_delay: 0.5
+  min_delay: 0.1
+  proxy: null
+  rotate_ref: true
+  rotate_ua: true
